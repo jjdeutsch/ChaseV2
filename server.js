@@ -1,4 +1,3 @@
-
 require("dotenv").config();
 
 const express = require("express");
@@ -20,13 +19,15 @@ app.use(helmet({
         "'self'",
         "'unsafe-inline'",
         "https://unpkg.com",
-        "https://cdnjs.cloudflare.com"
+        "https://cdnjs.cloudflare.com",
+        "https://cdn.jsdelivr.net"
       ],
 
       styleSrc: [
         "'self'",
         "'unsafe-inline'",
         "https://unpkg.com",
+        "https://cdn.jsdelivr.net",
         "https://fonts.googleapis.com"
       ],
 
@@ -562,7 +563,7 @@ app.get("/api/youtube/status", async (_req, res) => {
 
       checkYoutubeChannel(
         process.env.JOSHDEUTSCH_CHANNEL_ID ||
-          "UCRPbPO52nNrKjk4vrOfAduw",
+          "UCRPbPO52nNrJk4vrOfAduw",
         "Josh Deutsch Official"
       )
     ]);
@@ -590,6 +591,122 @@ app.get("/api/youtube/status", async (_req, res) => {
       ok: false,
       error: "YouTube status unavailable.",
       details: error.message
+    });
+  }
+});
+
+// --------------------------------------------------
+// ARCGIS REVERSE GEOCODING (SERVER-SIDE API KEY)
+// --------------------------------------------------
+
+const ARCGIS_GEOCODE_CACHE_MS = 60 * 1000;
+const ARCGIS_GEOCODE_CACHE_MAX = 300;
+const arcgisGeocodeCache = new Map();
+
+app.get("/api/arcgis/reverse-geocode", async (req, res) => {
+  const lat = Number(req.query.lat);
+  const lon = Number(req.query.lon);
+
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
+    Math.abs(lat) > 90 ||
+    Math.abs(lon) > 180
+  ) {
+    return res.status(400).json({
+      ok: false,
+      error: "Valid lat and lon query parameters are required."
+    });
+  }
+
+  const apiKey = process.env.ARCGIS_API_KEY;
+
+  if (!apiKey) {
+    return res.status(503).json({
+      ok: false,
+      error: "ArcGIS reverse geocoding is not configured."
+    });
+  }
+
+  const cacheKey = `${lat.toFixed(5)},${lon.toFixed(5)}`;
+  const cached = arcgisGeocodeCache.get(cacheKey);
+
+  if (cached && Date.now() - cached.at < ARCGIS_GEOCODE_CACHE_MS) {
+    return res.json({
+      ok: true,
+      address: cached.address,
+      cached: true
+    });
+  }
+
+  try {
+    const url = new URL(
+      "https://geocode-api.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode"
+    );
+
+    url.search = new URLSearchParams({
+      f: "json",
+      location: `${lon},${lat}`,
+      token: apiKey
+    }).toString();
+
+    const response = await fetch(url.toString(), {
+      headers: {
+        "User-Agent": "StopSpotChase/2.0 (weather operations website)",
+        "Referer": process.env.ARCGIS_REFERER ||
+          "https://chasev2.onrender.com/"
+      },
+      signal: AbortSignal.timeout(12000)
+    });
+
+    if (!response.ok) {
+      throw new Error(`ArcGIS request failed: ${response.status}`);
+    }
+
+    const data = await response.json();
+
+    if (data.error) {
+      throw new Error(data.error.message || "ArcGIS geocoding failed.");
+    }
+
+    const address =
+      data.address?.Match_addr ||
+      data.address?.LongLabel ||
+      data.address?.ShortLabel ||
+      "";
+
+    if (!address) {
+      return res.status(404).json({
+        ok: false,
+        error: "No address was found for these coordinates."
+      });
+    }
+
+    if (arcgisGeocodeCache.size >= ARCGIS_GEOCODE_CACHE_MAX) {
+      const oldestKey = arcgisGeocodeCache.keys().next().value;
+
+      if (oldestKey) {
+        arcgisGeocodeCache.delete(oldestKey);
+      }
+    }
+
+    arcgisGeocodeCache.set(cacheKey, {
+      at: Date.now(),
+      address
+    });
+
+    return res.json({
+      ok: true,
+      address,
+      cached: false
+    });
+
+  } catch (error) {
+    console.error("ArcGIS reverse geocode error:", error);
+
+    return res.status(502).json({
+      ok: false,
+      error: "ArcGIS reverse geocoding is temporarily unavailable."
     });
   }
 });
