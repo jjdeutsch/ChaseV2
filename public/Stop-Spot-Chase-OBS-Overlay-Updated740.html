@@ -1,0 +1,1002 @@
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stop Spot Chase — OBS Overlay</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
+
+<style>
+:root {
+  --gold: #e6b84a;
+  --panel: rgba(7,12,19,.92);
+  --muted: #aab4bf;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  color: #f4f6f8;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.overlay {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: transparent;
+}
+
+.camera-window {
+  position: absolute;
+  left: 34px;
+  top: 28px;
+  width: 1390px;
+  height: 900px;
+  border: 2px solid rgba(230,184,74,.72);
+  border-radius: 10px;
+  background: transparent;
+  pointer-events: none;
+  box-shadow: 0 0 18px rgba(0,0,0,.28),
+              inset 0 0 18px rgba(0,0,0,.1);
+}
+
+.map-panel {
+  position: absolute;
+  right: 30px;
+  bottom: 145px;
+  width: 310px;
+  height: 310px;
+  border: 2px solid rgba(230,184,74,.78);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--panel);
+  box-shadow: 0 8px 30px rgba(0,0,0,.45);
+}
+
+.map-head {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 9px;
+  background: rgba(5,10,16,.97);
+  border-bottom: 1px solid var(--gold);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .8px;
+}
+
+.map-head small {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+#map {
+  width: 100%;
+  height: calc(100% - 36px);
+  background: #17212b;
+  position: relative;
+}
+
+.bottom-bar {
+  position: absolute;
+  left: 34px;
+  right: 30px;
+  bottom: 28px;
+  height: 94px;
+  display: grid;
+  grid-template-columns: repeat(4,1fr);
+  gap: 10px;
+}
+
+.metric {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 10px 18px;
+  border: 1px solid rgba(230,184,74,.62);
+  border-radius: 8px;
+  background: rgba(5,10,16,.9);
+  box-shadow: 0 5px 20px rgba(0,0,0,.35);
+}
+
+.metric-label {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+}
+
+.metric-value {
+  margin-top: 5px;
+  color: white;
+  font-size: 25px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-pill {
+  display: inline-block;
+  padding: 4px 7px;
+  border-radius: 4px;
+  background: rgba(150,35,30,.9);
+  color: white;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .5px;
+}
+
+#alertBanner {
+  position: absolute;
+  z-index: 30;
+  left: 50%;
+  top: 34px;
+  transform: translateX(-50%);
+  width: min(900px,80%);
+  display: none;
+  padding: 15px 20px;
+  border: 2px solid rgba(255,255,255,.8);
+  border-radius: 9px;
+  background: rgba(160,25,25,.96);
+  color: #fff;
+  box-shadow: 0 8px 30px rgba(0,0,0,.55);
+  text-align: left;
+}
+
+#alertBanner.watch {
+  background: rgba(174,112,12,.97);
+  border-color: #ffe2a3;
+}
+
+#alertTitle {
+  font-size: 25px;
+  font-weight: 900;
+  letter-spacing: .7px;
+}
+
+#alertDetails {
+  margin-top: 5px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+#alertClose {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  border: 1px solid rgba(255,255,255,.7);
+  background: transparent;
+  color: #fff;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.map-error {
+  position: absolute;
+  z-index: 6;
+  top: 42px;
+  left: 8px;
+  right: 8px;
+  display: none;
+  padding: 6px;
+  color: #fff;
+  background: rgba(150,35,30,.94);
+  font-size: 10px;
+  border-radius: 4px;
+}
+
+.map-message {
+  position: absolute;
+  z-index: 20;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  max-height: 45%;
+  overflow: auto;
+  padding: 8px;
+  background: rgba(5,10,16,.97);
+  border: 1px solid var(--gold);
+  border-radius: 6px;
+  color: white;
+  font: 11px/1.4 Arial;
+}
+
+.map-message button {
+  margin-top: 5px;
+  padding: 4px 8px;
+  border: 1px solid var(--gold);
+  border-radius: 4px;
+  background: #17212b;
+  color: white;
+  cursor: pointer;
+}
+
+.ol-control button {
+  background: rgba(7,12,19,.9)!important;
+  color: white!important;
+  border: 1px solid rgba(230,184,74,.6)!important;
+  cursor: pointer;
+}
+
+.ol-zoom {
+  top: 7px!important;
+  left: 7px!important;
+}
+
+.ol-attribution {
+  font-size: 8px!important;
+}
+
+.ol-attribution button {
+  display: none!important;
+}
+
+.ol-attribution ul {
+  background: rgba(5,10,16,.75)!important;
+  color: white!important;
+}
+</style>
+</head>
+
+<body>
+<div class="overlay">
+
+  <div class="camera-window" aria-label="Transparent camera area"></div>
+
+  <div id="alertBanner" role="alert">
+    <button id="alertClose" type="button">DISMISS</button>
+    <div id="alertTitle">WEATHER ALERT</div>
+    <div id="alertDetails"></div>
+  </div>
+
+  <section class="map-panel">
+    <div class="map-head">
+      <span>STOP SPOT CHASE <small>/ LIVE MAP</small></span>
+      <span class="status-pill" id="gpsStatus">GPS WAITING</span>
+    </div>
+    <div id="map"></div>
+    <div class="map-error" id="mapError"></div>
+  </section>
+
+  <div class="bottom-bar">
+    <div class="metric">
+      <div class="metric-label">Local Time</div>
+      <div class="metric-value" id="clock">--:--:--</div>
+    </div>
+
+    <div class="metric">
+      <div class="metric-label">Vehicle Speed</div>
+      <div class="metric-value" id="speed">-- MPH</div>
+    </div>
+
+    <div class="metric">
+      <div class="metric-label">Heading</div>
+      <div class="metric-value" id="heading">---</div>
+    </div>
+
+    <div class="metric">
+      <div class="metric-label">Current Road / Area</div>
+      <div class="metric-value" id="area">Waiting for GPS</div>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/ol@10.6.1/dist/ol.js"></script>
+
+<script>
+(() => {
+"use strict";
+
+const $ = id => document.getElementById(id);
+
+const defaultCenter = ol.proj.fromLonLat([-80.08,42.13]);
+
+// --------------------------------------------------
+// MAP LAYERS
+// --------------------------------------------------
+
+const satellite = new ol.layer.Tile({
+  source: new ol.source.XYZ({
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    attributions: "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+    maxZoom: 19
+  })
+});
+
+// Road and highway overlay.
+const roadOverlay = new ol.layer.Tile({
+  source: new ol.source.XYZ({
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+    attributions: "Transportation reference © Esri",
+    maxZoom: 19
+  }),
+  opacity: 1
+});
+
+const placeLabels = new ol.layer.Tile({
+  source: new ol.source.XYZ({
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+    attributions: "Labels © Esri",
+    maxZoom: 19
+  })
+});
+
+const radar = new ol.layer.Tile({
+  source: new ol.source.TileWMS({
+    url: "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows",
+    params: {
+      LAYERS: "conus_bref_qcd",
+      TILED: true,
+      FORMAT: "image/png",
+      TRANSPARENT: true,
+      VERSION: "1.1.1"
+    },
+    attributions: "Radar: NOAA / NWS"
+  }),
+  opacity: .64
+});
+
+// --------------------------------------------------
+// NWS WARNING LAYER
+// --------------------------------------------------
+
+const warningSource = new ol.source.Vector();
+
+const warningLayer = new ol.layer.Vector({
+  source: warningSource,
+  style: f => {
+    const e = String(f.get("event") || "").toLowerCase();
+    let c = "#b36bff";
+
+    if (e.includes("tornado")) c = "#ff3030";
+    else if (e.includes("severe thunderstorm")) c = "#ffb52e";
+    else if (e.includes("flash flood")) c = "#39d5a0";
+    else if (e.includes("watch")) c = "#b36bff";
+
+    return new ol.style.Style({
+      stroke: new ol.style.Stroke({
+        color: c,
+        width: 2.5
+      }),
+      fill: new ol.style.Fill({
+        color: c + "2b"
+      })
+    });
+  }
+});
+
+// --------------------------------------------------
+// GPS MARKER
+// --------------------------------------------------
+
+const gpsSource = new ol.source.Vector();
+
+const gpsLayer = new ol.layer.Vector({
+  source: gpsSource,
+  style: new ol.style.Style({
+    image: new ol.style.Circle({
+      radius: 8,
+      fill: new ol.style.Fill({
+        color: "#22e36f"
+      }),
+      stroke: new ol.style.Stroke({
+        color: "#fff",
+        width: 3
+      })
+    })
+  })
+});
+
+// --------------------------------------------------
+// CHASER / SPOTTER MARKERS
+// --------------------------------------------------
+
+const peopleSource = new ol.source.Vector();
+
+const peopleLayer = new ol.layer.Vector({
+  source: peopleSource,
+  style: f => {
+    const spotter = String(f.get("type") || "")
+      .toLowerCase()
+      .includes("spotter");
+
+    const c = spotter ? "#ff9d24" : "#39a7ff";
+
+    return new ol.style.Style({
+      image: new ol.style.Circle({
+        radius: 6,
+        fill: new ol.style.Fill({ color: c }),
+        stroke: new ol.style.Stroke({
+          color: "#fff",
+          width: 2
+        })
+      })
+    });
+  }
+});
+
+// --------------------------------------------------
+// DESTINATION MARKER
+// --------------------------------------------------
+
+const destinationSource = new ol.source.Vector();
+
+const destinationLayer = new ol.layer.Vector({
+  source: destinationSource,
+  style: new ol.style.Style({
+    image: new ol.style.Circle({
+      radius: 8,
+      fill: new ol.style.Fill({
+        color: "#c56bff"
+      }),
+      stroke: new ol.style.Stroke({
+        color: "#ffffff",
+        width: 3
+      })
+    })
+  })
+});
+
+// --------------------------------------------------
+// MAP INITIALIZATION
+// --------------------------------------------------
+
+const view = new ol.View({
+  center: defaultCenter,
+  zoom: 8,
+  minZoom: 3,
+  maxZoom: 19
+});
+
+const map = new ol.Map({
+  target: "map",
+  layers: [
+    satellite,
+    roadOverlay,
+    radar,
+    placeLabels,
+    warningLayer,
+    peopleLayer,
+    gpsLayer,
+    destinationLayer
+  ],
+  view,
+  controls: ol.control.defaults.defaults({
+    zoom: true,
+    rotate: false,
+    attribution: true
+  })
+});
+
+let gpsFeature = null;
+let destinationFeature = null;
+let lastRoadLookup = 0;
+let lastAlertIds = new Set();
+let currentPosition = null;
+let alertDismissedUntil = 0;
+
+// --------------------------------------------------
+// GENERAL HELPERS
+// --------------------------------------------------
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[c]));
+}
+
+function clock() {
+  $("clock").textContent =
+    new Intl.DateTimeFormat(undefined, {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true
+    }).format(new Date());
+}
+
+clock();
+setInterval(clock, 1000);
+
+function showMapMessage(html) {
+  const old = $("map").querySelector(".map-message");
+  if (old) old.remove();
+
+  const el = document.createElement("div");
+  el.className = "map-message";
+  el.innerHTML = html;
+
+  $("map").appendChild(el);
+}
+
+function closeMapMessage() {
+  const el = $("map").querySelector(".map-message");
+  if (el) el.remove();
+}
+
+// --------------------------------------------------
+// ARCGIS REVERSE GEOCODING THROUGH SERVER
+// --------------------------------------------------
+
+async function reverseGeocode(lat, lon) {
+  const url =
+    `/api/arcgis/reverse-geocode?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`;
+
+  const response = await fetch(url, {
+    method: "GET",
+    headers: {
+      Accept: "application/json"
+    },
+    cache: "no-store"
+  });
+
+  if (!response.ok) {
+    throw new Error("Reverse geocoding unavailable: " + response.status);
+  }
+
+  const data = await response.json();
+
+  if (!data.ok || !data.address) {
+    throw new Error(data.error || "No address returned.");
+  }
+
+  return data.address;
+}
+
+// --------------------------------------------------
+// CURRENT ROAD LOOKUP
+// --------------------------------------------------
+
+async function updateRoad(lat, lon) {
+  try {
+    const address = await reverseGeocode(lat, lon);
+    $("area").textContent = address;
+  } catch (error) {
+    console.warn("Road lookup failed:", error);
+    $("area").textContent =
+      `${lat.toFixed(3)}, ${lon.toFixed(3)}`;
+  }
+}
+
+// --------------------------------------------------
+// DESTINATION LOOKUP
+// --------------------------------------------------
+
+async function setDestination(coordinate) {
+  const lonLat = ol.proj.toLonLat(coordinate);
+  const lon = lonLat[0];
+  const lat = lonLat[1];
+
+  if (destinationFeature) {
+    destinationSource.removeFeature(destinationFeature);
+  }
+
+  destinationFeature = new ol.Feature(
+    new ol.geom.Point(coordinate)
+  );
+
+  destinationFeature.setProperties({
+    name: "Selected Destination",
+    latitude: lat,
+    longitude: lon
+  });
+
+  destinationSource.addFeature(destinationFeature);
+
+  showMapMessage(
+    "<b>DESTINATION SELECTED</b><br>" +
+    "Looking up destination address..."
+  );
+
+  try {
+    const address = await reverseGeocode(lat, lon);
+
+    showMapMessage(
+      `<b>DESTINATION</b><br>${escapeHtml(address)}<br>` +
+      `<button type="button" id="clearDestination">CLEAR DESTINATION</button>`
+    );
+
+  } catch (error) {
+    console.warn("Destination lookup failed:", error);
+
+    showMapMessage(
+      `<b>DESTINATION</b><br>` +
+      `${lat.toFixed(5)}, ${lon.toFixed(5)}<br>` +
+      `Address lookup unavailable.<br>` +
+      `<button type="button" id="clearDestination">CLEAR DESTINATION</button>`
+    );
+  }
+
+  const clearButton = $("clearDestination");
+
+  if (clearButton) {
+    clearButton.addEventListener("click", clearDestination);
+  }
+}
+
+function clearDestination() {
+  destinationSource.clear();
+  destinationFeature = null;
+  closeMapMessage();
+}
+
+// Double-click the map to select a destination.
+map.on("dblclick", event => {
+  event.preventDefault();
+  setDestination(event.coordinate);
+});
+
+// --------------------------------------------------
+// WEATHER ALERT DISPLAY
+// --------------------------------------------------
+
+function showAlert(f) {
+  const p = f.getProperties();
+  const event = p.event || "NWS Weather Alert";
+  const watch = /watch|advisory/i.test(event);
+
+  $("alertBanner").classList.toggle("watch", watch);
+  $("alertTitle").textContent = event.toUpperCase();
+
+  const area = p.areaDesc || "Area not listed";
+  const ends = p.ends || p.expires || "Not listed";
+
+  const expiry = ends === "Not listed"
+    ? "Not listed"
+    : new Date(ends).toLocaleTimeString([], {
+        hour: "numeric",
+        minute: "2-digit"
+      });
+
+  $("alertDetails").textContent =
+    `${area} • Expires ${expiry}`;
+
+  $("alertBanner").style.display = "block";
+  alertDismissedUntil = 0;
+}
+
+$("alertClose").addEventListener("click", () => {
+  $("alertBanner").style.display = "none";
+  alertDismissedUntil = Date.now() + 10 * 60 * 1000;
+});
+
+// --------------------------------------------------
+// CHECK WHETHER GPS IS INSIDE AN ACTIVE WARNING
+// --------------------------------------------------
+
+function checkCurrentAlert() {
+  if (!currentPosition || Date.now() < alertDismissedUntil) return;
+
+  const point = ol.proj.fromLonLat([
+    currentPosition.lon,
+    currentPosition.lat
+  ]);
+
+  const matches = warningSource.getFeatures().filter(f => {
+    const g = f.getGeometry();
+    return g && g.intersectsCoordinate(point);
+  });
+
+  if (!matches.length) {
+    $("alertBanner").style.display = "none";
+    return;
+  }
+
+  matches.sort((a, b) => {
+    const rank = e =>
+      /warning/i.test(e) ? 0 :
+      /watch/i.test(e) ? 1 : 2;
+
+    return rank(a.get("event")) - rank(b.get("event"));
+  });
+
+  const f = matches[0];
+  const p = f.getProperties();
+
+  const id = p.id ||
+    p["@id"] ||
+    `${p.event}|${p.areaDesc}|${p.sent}`;
+
+  if (!lastAlertIds.has(id)) {
+    lastAlertIds.add(id);
+    showAlert(f);
+  } else if (
+    $("alertBanner").style.display === "none" &&
+    Date.now() >= alertDismissedUntil
+  ) {
+    showAlert(f);
+  }
+}
+
+// --------------------------------------------------
+// REFRESH NWS WARNINGS
+// --------------------------------------------------
+
+async function refreshWarnings() {
+  try {
+    const r = await fetch(
+      "https://api.weather.gov/alerts/active?status=actual",
+      {
+        headers: {
+          Accept: "application/geo+json, application/ld+json"
+        },
+        cache: "no-store"
+      }
+    );
+
+    if (!r.ok) {
+      throw new Error("NWS alerts HTTP " + r.status);
+    }
+
+    const data = await r.json();
+
+    const features = (data.features || [])
+      .filter(f => f.geometry);
+
+    const parsed = new ol.format.GeoJSON().readFeatures(
+      {
+        type: "FeatureCollection",
+        features
+      },
+      {
+        dataProjection: "EPSG:4326",
+        featureProjection: "EPSG:3857"
+      }
+    );
+
+    warningSource.clear(true);
+    warningSource.addFeatures(parsed);
+
+    const activeIds = new Set(
+      features.map(f =>
+        f.id ||
+        f.properties?.["@id"] ||
+        `${f.properties?.event}|${f.properties?.areaDesc}|${f.properties?.sent}`
+      )
+    );
+
+    for (const id of [...lastAlertIds]) {
+      if (!activeIds.has(id)) {
+        lastAlertIds.delete(id);
+      }
+    }
+
+    checkCurrentAlert();
+    $("mapError").style.display = "none";
+
+  } catch (error) {
+    console.warn("NWS alert refresh failed:", error);
+    $("mapError").style.display = "block";
+    $("mapError").textContent =
+      "NWS alert feed temporarily unavailable";
+  }
+}
+
+refreshWarnings();
+setInterval(refreshWarnings, 60000);
+
+// Refresh radar every five minutes.
+setInterval(() => {
+  radar.getSource().updateParams({
+    _refresh: Date.now()
+  });
+}, 300000);
+
+// --------------------------------------------------
+// GPS POSITION HANDLING
+// --------------------------------------------------
+
+function acceptPosition(lat, lon, speedMps, headingDeg) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+
+  currentPosition = { lat, lon };
+
+  const coord = ol.proj.fromLonLat([lon, lat]);
+
+  if (!gpsFeature) {
+    gpsFeature = new ol.Feature(
+      new ol.geom.Point(coord)
+    );
+
+    gpsSource.addFeature(gpsFeature);
+
+    view.animate({
+      center: coord,
+      zoom: 9,
+      duration: 500
+    });
+
+  } else {
+    gpsFeature.getGeometry().setCoordinates(coord);
+  }
+
+  const mph =
+    Number.isFinite(speedMps) && speedMps >= 0
+      ? speedMps * 2.236936
+      : null;
+
+  $("speed").textContent =
+    mph === null ? "-- MPH" : `${Math.round(mph)} MPH`;
+
+  if (
+    Number.isFinite(headingDeg) &&
+    headingDeg >= 0
+  ) {
+    const dirs = [
+      "N","NE","E","SE","S","SW","W","NW"
+    ];
+
+    $("heading").textContent =
+      `${dirs[Math.round(headingDeg / 45) % 8]} ${Math.round(headingDeg)}°`;
+  }
+
+  $("gpsStatus").textContent = "GPS LIVE";
+  $("gpsStatus").style.background = "rgba(40,145,84,.9)";
+
+  // Road lookup no more than once every 60 seconds.
+  if (Date.now() - lastRoadLookup > 60000) {
+    lastRoadLookup = Date.now();
+    updateRoad(lat, lon);
+  }
+
+  checkCurrentAlert();
+}
+
+// --------------------------------------------------
+// BROWSER GPS
+// --------------------------------------------------
+
+if ("geolocation" in navigator) {
+  navigator.geolocation.watchPosition(
+    p => acceptPosition(
+      p.coords.latitude,
+      p.coords.longitude,
+      p.coords.speed,
+      p.coords.heading
+    ),
+
+    error => {
+      $("gpsStatus").textContent = "GPS OFFLINE";
+      console.warn("Browser GPS unavailable:", error.message);
+    },
+
+    {
+      enableHighAccuracy: true,
+      maximumAge: 2000,
+      timeout: 15000
+    }
+  );
+}
+
+// --------------------------------------------------
+// EXTERNAL GPS UPDATE FUNCTION
+// --------------------------------------------------
+
+window.updateChasePosition = data => {
+  if (
+    !data ||
+    !Number.isFinite(Number(data.lat)) ||
+    !Number.isFinite(Number(data.lon))
+  ) return;
+
+  acceptPosition(
+    Number(data.lat),
+    Number(data.lon),
+    Number.isFinite(Number(data.speedMps))
+      ? Number(data.speedMps)
+      : null,
+    Number.isFinite(Number(data.heading))
+      ? Number(data.heading)
+      : null
+  );
+};
+
+// --------------------------------------------------
+// CHASER / SPOTTER LOCATION UPDATE FUNCTION
+// --------------------------------------------------
+
+window.updateChaserLocations = people => {
+  if (!Array.isArray(people)) return;
+
+  peopleSource.clear(true);
+
+  for (const p of people) {
+    if (
+      !p ||
+      !Number.isFinite(Number(p.lat)) ||
+      !Number.isFinite(Number(p.lon))
+    ) continue;
+
+    const f = new ol.Feature(
+      new ol.geom.Point(
+        ol.proj.fromLonLat([
+          Number(p.lon),
+          Number(p.lat)
+        ])
+      )
+    );
+
+    f.setProperties({
+      name: p.name || "Chaser / Spotter",
+      type: p.type || "chaser",
+      updatedAt: p.updatedAt || "Location shared"
+    });
+
+    peopleSource.addFeature(f);
+  }
+};
+
+// --------------------------------------------------
+// MAP CLICK INFORMATION
+// --------------------------------------------------
+
+map.on("singleclick", event => {
+  const f = map.forEachFeatureAtPixel(
+    event.pixel,
+    x => x
+  );
+
+  if (!f) return;
+
+  const p = f.getProperties();
+
+  if (p.event) {
+    showMapMessage(
+      `<b>${escapeHtml(p.event)}</b><br>` +
+      `<b>Area:</b> ${escapeHtml(p.areaDesc || "Not listed")}<br>` +
+      `<b>Expires:</b> ${escapeHtml(p.ends || p.expires || "Not listed")}<br>` +
+      `${escapeHtml(p.headline || p.description || "").slice(0,700)}<br>` +
+      `<button type="button" id="closeMapMessage">CLOSE</button>`
+    );
+
+    $("closeMapMessage").addEventListener(
+      "click",
+      closeMapMessage
+    );
+
+  } else if (p.name) {
+    showMapMessage(
+      `<b>${escapeHtml(p.name)}</b><br>` +
+      `${escapeHtml(p.type || "Chaser")} · ` +
+      `${escapeHtml(p.updatedAt || "Location shared")}<br>` +
+      `<button type="button" id="closeMapMessage">CLOSE</button>`
+    );
+
+    $("closeMapMessage").addEventListener(
+      "click",
+      closeMapMessage
+    );
+  }
+};
+
+// --------------------------------------------------
+// FINAL MAP SIZE UPDATE
+// --------------------------------------------------
+
+setTimeout(() => {
+  map.updateSize();
+}, 500);
+
+})();
+</script>
+</body>
+</html>
