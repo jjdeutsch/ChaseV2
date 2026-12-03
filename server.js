@@ -76,11 +76,15 @@ const ADMIN_SESSION_SECRET = process.env.ADMIN_SESSION_SECRET;
 const adminLoginAttempts = new Map();
 
 function createAdminToken() {
-  const expires = Date.now() + ADMIN_SESSION_HOURS * 60 * 60 * 1000;
-  const payload = Buffer.from(JSON.stringify({ expires })).toString("base64url");
+  const expires =
+    Date.now() + ADMIN_SESSION_HOURS * 60 * 60 * 1000;
+
+  const payload = Buffer.from(
+    JSON.stringify({ expires })
+  ).toString("base64url");
 
   const signature = crypto
-    .createHmac("sha256", process.env.ADMIN_SESSION_SECRET)
+    .createHmac("sha256", ADMIN_SESSION_SECRET)
     .update(payload)
     .digest("base64url");
 
@@ -88,7 +92,7 @@ function createAdminToken() {
 }
 
 function verifyAdminToken(token) {
-  if (!token || !process.env.ADMIN_SESSION_SECRET) return false;
+  if (!token || !ADMIN_SESSION_SECRET) return false;
 
   const parts = token.split(".");
   if (parts.length !== 2) return false;
@@ -96,19 +100,22 @@ function verifyAdminToken(token) {
   const [payload, signature] = parts;
 
   const expected = crypto
-    .createHmac("sha256", process.env.ADMIN_SESSION_SECRET)
+    .createHmac("sha256", ADMIN_SESSION_SECRET)
     .update(payload)
     .digest("base64url");
 
   const a = Buffer.from(signature);
   const b = Buffer.from(expected);
 
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    return false;
-  }
+  if (a.length !== b.length) return false;
+
+  if (!crypto.timingSafeEqual(a, b)) return false;
 
   try {
-    const data = JSON.parse(Buffer.from(payload, "base64url").toString());
+    const data = JSON.parse(
+      Buffer.from(payload, "base64url").toString()
+    );
+
     return Number(data.expires) > Date.now();
   } catch {
     return false;
@@ -117,10 +124,13 @@ function verifyAdminToken(token) {
 
 function isAdmin(req) {
   const cookie = req.headers.cookie || "";
-  const match = cookie.match(/(?:^|;\s*)ssc_admin=([^;]+)/);
+  const match = cookie.match(
+    new RegExp(`(?:^|;\\s*)${ADMIN_COOKIE}=([^;]+)`)
+  );
 
   try {
-    return !!match && verifyAdminToken(decodeURIComponent(match[1]));
+    return !!match &&
+      verifyAdminToken(decodeURIComponent(match[1]));
   } catch {
     return false;
   }
@@ -128,16 +138,22 @@ function isAdmin(req) {
 
 function requireAdmin(req, res, next) {
   if (isAdmin(req)) return next();
+
   return res.redirect("/admin");
 }
 
-// Admin login page
+// --------------------------------------------------
+// ADMIN LOGIN PAGE
+// --------------------------------------------------
+
 app.get("/admin", (req, res) => {
-  if (isAdmin(req)) return res.redirect("/admin/overlay");
+  if (isAdmin(req)) {
+    return res.redirect("/admin/overlay");
+  }
 
   res.set("Cache-Control", "no-store");
 
- res.type("html").send(`
+  res.type("html").send(`
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -146,12 +162,45 @@ app.get("/admin", (req, res) => {
 <title>SSC Admin Login</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#080d16;color:#fff;font-family:Arial,sans-serif;display:grid;place-items:center;min-height:100vh;padding:20px}
-.panel{width:100%;max-width:420px;background:#111b2b;border:1px solid #293b52;border-radius:14px;padding:30px}
+body{
+  margin:0;
+  background:#080d16;
+  color:#fff;
+  font-family:Arial,sans-serif;
+  display:grid;
+  place-items:center;
+  min-height:100vh;
+  padding:20px
+}
+.panel{
+  width:100%;
+  max-width:420px;
+  background:#111b2b;
+  border:1px solid #293b52;
+  border-radius:14px;
+  padding:30px
+}
 h1{margin-top:0;font-size:24px}
 p{color:#aab8c9;line-height:1.5}
-input{width:100%;padding:14px;margin:12px 0;background:#080d16;color:white;border:1px solid #40536b;border-radius:7px}
-button{width:100%;padding:14px;background:#d5a62e;color:#080d16;font-weight:bold;border:0;border-radius:7px;cursor:pointer}
+input{
+  width:100%;
+  padding:14px;
+  margin:12px 0;
+  background:#080d16;
+  color:white;
+  border:1px solid #40536b;
+  border-radius:7px
+}
+button{
+  width:100%;
+  padding:14px;
+  background:#d5a62e;
+  color:#080d16;
+  font-weight:bold;
+  border:0;
+  border-radius:7px;
+  cursor:pointer
+}
 #error{color:#ff7777;min-height:22px}
 </style>
 </head>
@@ -159,45 +208,74 @@ button{width:100%;padding:14px;background:#d5a62e;color:#080d16;font-weight:bold
 <div class="panel">
 <h1>STOP SPOT CHASE</h1>
 <p>Administrator access only. Enter your admin password.</p>
+
 <form id="loginForm">
-<input id="password" type="password" placeholder="Admin password" required autocomplete="current-password">
+<input
+  id="password"
+  type="password"
+  placeholder="Admin password"
+  required
+  autocomplete="current-password"
+>
 <button type="submit">ADMIN LOGIN</button>
 </form>
+
 <p id="error"></p>
 </div>
+
 <script>
-document.getElementById("loginForm").addEventListener("submit",async function(e){
+document.getElementById("loginForm")
+.addEventListener("submit", async function(e) {
   e.preventDefault();
-  const error=document.getElementById("error");
-  error.textContent="Checking password...";
-  try{
-    const response=await fetch("/api/admin/login",{
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({password:document.getElementById("password").value})
+
+  const error = document.getElementById("error");
+  error.textContent = "Checking password...";
+
+  try {
+    const response = await fetch("/api/admin/login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        password: document.getElementById("password").value
+      })
     });
-    const data=await response.json();
-    if(data.ok){location.href="/admin/overlay";}
-    else{error.textContent=data.error||"Login failed.";}
-  }catch(err){error.textContent="Unable to contact the server.";}
+
+    const data = await response.json();
+
+    if (data.ok) {
+      location.href = "/admin/overlay";
+    } else {
+      error.textContent = data.error || "Login failed.";
+    }
+  } catch (err) {
+    error.textContent = "Unable to contact the server.";
+  }
 });
 </script>
 </body>
 </html>
 `);
+});
 
-// Admin password verification
+// --------------------------------------------------
+// ADMIN PASSWORD VERIFICATION
+// --------------------------------------------------
+
 app.post("/api/admin/login", (req, res) => {
-  const password = process.env.ADMIN_PASSWORD;
-  const secret = process.env.ADMIN_SESSION_SECRET;
+  if (!ADMIN_PASSWORD || !ADMIN_SESSION_SECRET) {
+    console.error(
+      "Admin login unavailable: ADMIN_PASSWORD or ADMIN_SESSION_SECRET is missing."
+    );
 
-  if (!password || !secret) {
     return res.status(503).json({
       ok: false,
       error: "Admin login is not configured on the server."
     });
   }
 
+  const password = String(req.body?.password || "");
   const ip = req.ip || "unknown";
   const now = Date.now();
 
@@ -220,12 +298,12 @@ app.post("/api/admin/login", (req, res) => {
 
   const suppliedHash = crypto
     .createHash("sha256")
-    .update(String(req.body?.password || ""))
+    .update(password)
     .digest();
 
   const expectedHash = crypto
     .createHash("sha256")
-    .update(password)
+    .update(ADMIN_PASSWORD)
     .digest();
 
   if (!crypto.timingSafeEqual(suppliedHash, expectedHash)) {
@@ -240,7 +318,8 @@ app.post("/api/admin/login", (req, res) => {
 
   adminLoginAttempts.delete(ip);
 
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  const secure =
+    process.env.NODE_ENV === "production" ? "; Secure" : "";
 
   res.setHeader(
     "Set-Cookie",
@@ -250,7 +329,10 @@ app.post("/api/admin/login", (req, res) => {
   res.json({ ok: true });
 });
 
-// Protected GPS / OBS control panel
+// --------------------------------------------------
+// PROTECTED GPS / OBS CONTROL PANEL
+// --------------------------------------------------
+
 app.get("/admin/overlay", requireAdmin, (req, res) => {
   res.set("Cache-Control", "no-store");
 
@@ -263,88 +345,170 @@ app.get("/admin/overlay", requireAdmin, (req, res) => {
 <title>SSC GPS / OBS Control Panel</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#080d16;color:#fff;font-family:Arial,sans-serif;padding:22px}
-header{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+body{
+  margin:0;
+  background:#080d16;
+  color:#fff;
+  font-family:Arial,sans-serif;
+  padding:22px
+}
+header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:15px;
+  flex-wrap:wrap
+}
 h1{font-size:24px}
 p{color:#aab8c9}
-button,a{padding:12px 16px;border:0;border-radius:6px;font-weight:bold;cursor:pointer;text-decoration:none}
-button{background:#d5a62e;color:#080d16}
-a{background:#263a52;color:#fff;display:inline-block}
-.panel{background:#111b2b;border:1px solid #293b52;border-radius:10px;padding:18px;margin:18px 0}
-#gpsStatus{font-weight:bold;color:#e8b83e}
+button,a{
+  padding:12px 16px;
+  border:0;
+  border-radius:6px;
+  font-weight:bold;
+  cursor:pointer;
+  text-decoration:none
+}
+button{
+  background:#d5a62e;
+  color:#080d16
+}
+a{
+  background:#263a52;
+  color:#fff;
+  display:inline-block
+}
+.panel{
+  background:#111b2b;
+  border:1px solid #293b52;
+  border-radius:10px;
+  padding:18px;
+  margin:18px 0
+}
+#gpsStatus{
+  font-weight:bold;
+  color:#e8b83e
+}
 #coordinates{line-height:1.8}
-iframe{width:100%;height:650px;border:1px solid #40536b;border-radius:8px;background:#080d16}
+iframe{
+  width:100%;
+  height:650px;
+  border:1px solid #40536b;
+  border-radius:8px;
+  background:#080d16
+}
 </style>
 </head>
 <body>
+
 <header>
-<div><h1>STOP SPOT CHASE</h1><p>ADMINISTRATION / GPS & OBS OPERATIONS</p></div>
+<div>
+<h1>STOP SPOT CHASE</h1>
+<p>ADMINISTRATION / GPS & OBS OPERATIONS</p>
+</div>
 <button id="logout">LOG OUT</button>
 </header>
 
 <section class="panel">
 <h2>GPS LOCATION</h2>
 <p id="gpsStatus">Waiting for GPS permission...</p>
-<div id="coordinates">Latitude: --<br>Longitude: --<br>Accuracy: --</div>
+
+<div id="coordinates">
+Latitude: --<br>
+Longitude: --<br>
+Accuracy: --
+</div>
+
 <button id="requestGPS">REQUEST LOCATION</button>
 </section>
 
 <section class="panel">
 <h2>OBS OVERLAY</h2>
 <p>Your existing overlay is displayed below.</p>
-<p><a href="/overlay.html" target="_blank" rel="noopener">OPEN OVERLAY IN NEW TAB</a></p>
+<p>
+<a href="/overlay.html" target="_blank" rel="noopener">
+OPEN OVERLAY IN NEW TAB
+</a>
+</p>
 </section>
 
 <section class="panel">
 <h2>LIVE OVERLAY PREVIEW</h2>
-<iframe src="/overlay.html" allow="geolocation"></iframe>
+<iframe
+  src="/overlay.html"
+  allow="geolocation"
+  title="OBS overlay preview"
+></iframe>
 </section>
 
 <script>
-let gpsWatchId=null;
+let gpsWatchId = null;
 
-document.getElementById("requestGPS").addEventListener("click",()=>{
-  if(!navigator.geolocation){
-    document.getElementById("gpsStatus").textContent="Geolocation is not supported.";
+document.getElementById("requestGPS")
+.addEventListener("click", () => {
+  const status = document.getElementById("gpsStatus");
+  const coordinates = document.getElementById("coordinates");
+
+  if (!navigator.geolocation) {
+    status.textContent = "Geolocation is not supported.";
     return;
   }
 
-  document.getElementById("gpsStatus").textContent="Requesting location permission...";
+  status.textContent = "Requesting location permission...";
 
-  if(gpsWatchId!==null){
+  if (gpsWatchId !== null) {
     navigator.geolocation.clearWatch(gpsWatchId);
   }
 
-  gpsWatchId=navigator.geolocation.watchPosition(position=>{
-    const c=position.coords;
-    document.getElementById("gpsStatus").textContent="GPS LOCATION ACTIVE";
-    document.getElementById("coordinates").innerHTML=
-      "Latitude: "+c.latitude.toFixed(6)+"<br>"+
-      "Longitude: "+c.longitude.toFixed(6)+"<br>"+
-      "Accuracy: "+Math.round(c.accuracy)+" meters";
-  },error=>{
-    document.getElementById("gpsStatus").textContent=
-      error.code===1?"Location permission denied. Allow location in Chrome.":
-      error.code===2?"GPS position unavailable.":
-      "GPS request timed out.";
-  },{
-    enableHighAccuracy:true,
-    maximumAge:1000,
-    timeout:20000
-  });
+  gpsWatchId = navigator.geolocation.watchPosition(
+    position => {
+      const c = position.coords;
+
+      status.textContent = "GPS LOCATION ACTIVE";
+
+      coordinates.innerHTML =
+        "Latitude: " + c.latitude.toFixed(6) + "<br>" +
+        "Longitude: " + c.longitude.toFixed(6) + "<br>" +
+        "Accuracy: " + Math.round(c.accuracy) + " meters";
+    },
+    error => {
+      status.textContent =
+        error.code === 1
+          ? "Location permission denied. Allow location in Chrome."
+          : error.code === 2
+          ? "GPS position unavailable."
+          : "GPS request timed out.";
+    },
+    {
+      enableHighAccuracy: true,
+      maximumAge: 1000,
+      timeout: 20000
+    }
+  );
 });
 
-document.getElementById("logout").addEventListener("click",async()=>{
-  await fetch("/api/admin/logout",{method:"POST"});
-  location.href="/admin";
+document.getElementById("logout")
+.addEventListener("click", async () => {
+  await fetch("/api/admin/logout", {
+    method: "POST"
+  });
+
+  location.href = "/admin";
 });
 </script>
+
 </body>
 </html>
 `);
-// Admin logout
+});
+
+// --------------------------------------------------
+// ADMIN LOGOUT
+// --------------------------------------------------
+
 app.post("/api/admin/logout", (req, res) => {
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  const secure =
+    process.env.NODE_ENV === "production" ? "; Secure" : "";
 
   res.setHeader(
     "Set-Cookie",
@@ -354,8 +518,13 @@ app.post("/api/admin/logout", (req, res) => {
   res.json({ ok: true });
 });
 
-// Serve public website files after protected routes
-app.use(express.static(PUBLIC_DIR, { extensions: ["html"] }));
+// --------------------------------------------------
+// SERVE PUBLIC WEBSITE FILES
+// --------------------------------------------------
+
+app.use(express.static(PUBLIC_DIR, {
+  extensions: ["html"]
+}));
 
 // --------------------------------------------------
 // CACHE SETTINGS
@@ -441,7 +610,9 @@ app.get("/api/weather/alerts", async (_req, res) => {
       { Accept: "application/geo+json" }
     );
 
-    const features = Array.isArray(data.features) ? data.features : [];
+    const features = Array.isArray(data.features)
+      ? data.features
+      : [];
 
     const alerts = features.map(feature => {
       const p = feature.properties || {};
@@ -505,10 +676,18 @@ app.get("/api/weather/summary", async (_req, res) => {
     res.json({
       ok: true,
       total: alerts.length,
-      tornadoWarnings: count(a => /Tornado Warning/i.test(a.event || "")),
-      severeWarnings: count(a => /Severe Thunderstorm Warning/i.test(a.event || "")),
-      tornadoWatches: count(a => /Tornado Watch/i.test(a.event || "")),
-      severeWatches: count(a => /Severe Thunderstorm Watch/i.test(a.event || "")),
+      tornadoWarnings: count(a =>
+        /Tornado Warning/i.test(a.event || "")
+      ),
+      severeWarnings: count(a =>
+        /Severe Thunderstorm Warning/i.test(a.event || "")
+      ),
+      tornadoWatches: count(a =>
+        /Tornado Watch/i.test(a.event || "")
+      ),
+      severeWatches: count(a =>
+        /Severe Thunderstorm Watch/i.test(a.event || "")
+      ),
       winterAlerts: count(a =>
         /(Winter Storm|Blizzard|Ice Storm|Snow Squall|Winter Weather|Lake Effect Snow)/i.test(a.event || "")
       ),
@@ -548,11 +727,17 @@ function parseCSV(text) {
     } else if (char === "," && !quoted) {
       row.push(field.trim());
       field = "";
-    } else if ((char === "\n" || char === "\r") && !quoted) {
+    } else if (
+      (char === "\n" || char === "\r") &&
+      !quoted
+    ) {
       if (char === "\r" && next === "\n") i++;
+
       row.push(field.trim());
 
-      if (row.some(value => value !== "")) rows.push(row);
+      if (row.some(value => value !== "")) {
+        rows.push(row);
+      }
 
       row = [];
       field = "";
@@ -574,9 +759,11 @@ function parseCSV(text) {
 
   return rows.map(values => {
     const record = {};
+
     headers.forEach((header, index) => {
       record[header] = values[index] || "";
     });
+
     return record;
   });
 }
@@ -587,6 +774,7 @@ function findCSVValue(record, possibleNames) {
       return record[name];
     }
   }
+
   return "";
 }
 
@@ -600,38 +788,61 @@ function dateStamp(date) {
 
 app.get("/api/weather/reports", async (_req, res) => {
   try {
-    if (reportCache.data && Date.now() - reportCache.at < 5 * 60 * 1000) {
-      return res.json({ ...reportCache.data, cached: true });
+    if (
+      reportCache.data &&
+      Date.now() - reportCache.at < 5 * 60 * 1000
+    ) {
+      return res.json({
+        ...reportCache.data,
+        cached: true
+      });
     }
 
     const today = new Date();
     const yesterday = new Date(today);
+
     yesterday.setUTCDate(yesterday.getUTCDate() - 1);
 
-    const dates = [dateStamp(today), dateStamp(yesterday)];
+    const dates = [
+      dateStamp(today),
+      dateStamp(yesterday)
+    ];
+
     const reports = [];
     const sources = [];
 
     for (const date of dates) {
       const year = date.slice(0, 4);
-      const url = `https://www.spc.noaa.gov/climo/reports/${year}/${date}_rpts_filtered.csv`;
+
+      const url =
+        `https://www.spc.noaa.gov/climo/reports/${year}/${date}_rpts_filtered.csv`;
 
       try {
         const csv = await fetchText(url);
         const records = parseCSV(csv);
 
         for (const record of records) {
-          const lat = Number(findCSVValue(record, ["lat", "latitude"]));
-          const lon = Number(findCSVValue(record, ["lon", "long", "longitude"]));
+          const lat = Number(
+            findCSVValue(record, ["lat", "latitude"])
+          );
+
+          const lon = Number(
+            findCSVValue(record, ["lon", "long", "longitude"])
+          );
 
           if (
             !Number.isFinite(lat) ||
             !Number.isFinite(lon) ||
             Math.abs(lat) > 90 ||
             Math.abs(lon) > 180
-          ) continue;
+          ) {
+            continue;
+          }
 
-          const type = findCSVValue(record, ["type", "event", "reporttype"]);
+          const type = findCSVValue(
+            record,
+            ["type", "event", "reporttype"]
+          );
 
           const location = [
             findCSVValue(record, ["location", "city"]),
@@ -645,7 +856,10 @@ app.get("/api/weather/reports", async (_req, res) => {
             latitude: lat,
             longitude: lon,
             location: location || "Location not listed",
-            comments: findCSVValue(record, ["comments", "remark", "remarks"]),
+            comments: findCSVValue(
+              record,
+              ["comments", "remark", "remarks"]
+            ),
             time: findCSVValue(record, ["time", "timeutc"]),
             date
           });
@@ -654,7 +868,10 @@ app.get("/api/weather/reports", async (_req, res) => {
         sources.push(date);
 
       } catch (error) {
-        console.warn(`SPC report file unavailable for ${date}:`, error.message);
+        console.warn(
+          `SPC report file unavailable for ${date}:`,
+          error.message
+        );
       }
     }
 
@@ -708,7 +925,9 @@ async function checkYoutubeChannel(channelId, name) {
     };
   }
 
-  const search = new URL("https://www.googleapis.com/youtube/v3/search");
+  const search = new URL(
+    "https://www.googleapis.com/youtube/v3/search"
+  );
 
   search.search = new URLSearchParams({
     part: "snippet",
@@ -760,16 +979,21 @@ app.get("/api/youtube/status", async (_req, res) => {
       youtubeCache.data &&
       Date.now() - youtubeCache.at < YOUTUBE_CACHE_MS
     ) {
-      return res.json({ ...youtubeCache.data, cached: true });
+      return res.json({
+        ...youtubeCache.data,
+        cached: true
+      });
     }
 
     const [chase, main] = await Promise.all([
       checkYoutubeChannel(
-        process.env.STOPSPOTCHASE_CHANNEL_ID || "UC5a3b573uIkbTW7TSZ4bo9w",
+        process.env.STOPSPOTCHASE_CHANNEL_ID ||
+          "UC5a3b573uIkbTW7TSZ4bo9w",
         "Stop Spot Chase"
       ),
       checkYoutubeChannel(
-        process.env.JOSHDEUTSCH_CHANNEL_ID || "UCRPbPO52nNrJk4vrOfAduw",
+        process.env.JOSHDEUTSCH_CHANNEL_ID ||
+          "UCRPbPO52nNrJk4vrOfAduw",
         "Josh Deutsch Official"
       )
     ]);
@@ -830,7 +1054,10 @@ app.get("/api/arcgis/reverse-geocode", async (req, res) => {
   const cacheKey = `${lat.toFixed(5)},${lon.toFixed(5)}`;
   const cached = arcgisGeocodeCache.get(cacheKey);
 
-  if (cached && Date.now() - cached.at < ARCGIS_GEOCODE_CACHE_MS) {
+  if (
+    cached &&
+    Date.now() - cached.at < ARCGIS_GEOCODE_CACHE_MS
+  ) {
     return res.json({
       ok: true,
       address: cached.address,
@@ -859,13 +1086,17 @@ app.get("/api/arcgis/reverse-geocode", async (req, res) => {
     });
 
     if (!response.ok) {
-      throw new Error(`ArcGIS request failed: ${response.status}`);
+      throw new Error(
+        `ArcGIS request failed: ${response.status}`
+      );
     }
 
     const data = await response.json();
 
     if (data.error) {
-      throw new Error(data.error.message || "ArcGIS geocoding failed.");
+      throw new Error(
+        data.error.message || "ArcGIS geocoding failed."
+      );
     }
 
     const address =
@@ -882,8 +1113,12 @@ app.get("/api/arcgis/reverse-geocode", async (req, res) => {
     }
 
     if (arcgisGeocodeCache.size >= ARCGIS_GEOCODE_CACHE_MAX) {
-      const oldestKey = arcgisGeocodeCache.keys().next().value;
-      if (oldestKey) arcgisGeocodeCache.delete(oldestKey);
+      const oldestKey =
+        arcgisGeocodeCache.keys().next().value;
+
+      if (oldestKey) {
+        arcgisGeocodeCache.delete(oldestKey);
+      }
     }
 
     arcgisGeocodeCache.set(cacheKey, {
@@ -891,7 +1126,11 @@ app.get("/api/arcgis/reverse-geocode", async (req, res) => {
       address
     });
 
-    res.json({ ok: true, address, cached: false });
+    res.json({
+      ok: true,
+      address,
+      cached: false
+    });
 
   } catch (error) {
     console.error("ArcGIS reverse geocode error:", error);
@@ -944,7 +1183,8 @@ app.get("/api/weather/point", async (req, res) => {
 
     res.json({
       ok: true,
-      location: point.properties?.relativeLocation?.properties || {},
+      location:
+        point.properties?.relativeLocation?.properties || {},
       periods: (forecast.properties?.periods || [])
         .slice(0, 6)
         .map(p => ({
@@ -982,7 +1222,9 @@ app.use((req, res) => {
     });
   }
 
-  res.status(404).sendFile(path.join(PUBLIC_DIR, "404.html"));
+  res.status(404).sendFile(
+    path.join(PUBLIC_DIR, "404.html")
+  );
 });
 
 // --------------------------------------------------
@@ -1003,5 +1245,11 @@ app.use((error, _req, res, _next) => {
 // --------------------------------------------------
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Stop Spot Chase 2.0 listening on port ${PORT}`);
+  console.log(
+    `Stop Spot Chase 2.0 listening on port ${PORT}`
+  );
+
+  console.log(
+    `Admin login configured: ${Boolean(ADMIN_PASSWORD && ADMIN_SESSION_SECRET)}`
+  );
 });
