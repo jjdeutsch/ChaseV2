@@ -183,8 +183,8 @@ document.getElementById("loginForm").addEventListener("submit",async function(e)
 });
 </script>
 </body>
-</html>`);
-});
+</html>
+`);
 
 // Admin password verification
 app.post("/api/admin/login", (req, res) => {
@@ -340,9 +340,8 @@ document.getElementById("logout").addEventListener("click",async()=>{
 });
 </script>
 </body>
-</html>`);
-});
-
+</html>
+`);
 // Admin logout
 app.post("/api/admin/logout", (req, res) => {
   const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
