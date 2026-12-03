@@ -69,6 +69,10 @@ app.use(express.json({ limit: "1mb" }));
 
 const ADMIN_COOKIE = "ssc_admin";
 const ADMIN_SESSION_HOURS = 8;
+
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+const ADMIN_SESSION_SECRET = process.env.ADMIN_SESSION_SECRET;
+
 const adminLoginAttempts = new Map();
 
 function createAdminToken() {
@@ -133,7 +137,7 @@ app.get("/admin", (req, res) => {
 
   res.set("Cache-Control", "no-store");
 
-  res.type("html").send(`<!DOCTYPE html>
+  res.type("html").send(
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -249,7 +253,7 @@ app.post("/api/admin/login", (req, res) => {
 app.get("/admin/overlay", requireAdmin, (req, res) => {
   res.set("Cache-Control", "no-store");
 
-  res.type("html").send(`<!DOCTYPE html>
+  res.type("html").send(
 <html lang="en">
 <head>
 <meta charset="UTF-8">
