@@ -997,6 +997,79 @@ setTimeout(() => {
 }, 500);
 
 })();
+  
+// ======================================
+// STOP SPOT CHASE - LIVE BROWSER GPS
+// ======================================
+
+let browserGpsWatchId = null;
+
+function startBrowserGPS() {
+    if (!navigator.geolocation) {
+        console.error("Browser GPS is not supported.");
+        showMapMessage("GPS NOT SUPPORTED BY THIS BROWSER");
+        return;
+    }
+
+    showMapMessage("REQUESTING GPS PERMISSION...");
+
+    browserGpsWatchId = navigator.geolocation.watchPosition(
+        function(position) {
+            const latitude = position.coords.latitude;
+            const longitude = position.coords.longitude;
+            const speed = position.coords.speed;
+            const heading = position.coords.heading;
+
+            // Update the existing overlay GPS system
+            if (typeof window.updateChasePosition === "function") {
+                window.updateChasePosition({
+                    lat: latitude,
+                    lon: longitude,
+                    latitude: latitude,
+                    longitude: longitude,
+                    speed: speed !== null ? speed * 2.23694 : null,
+                    heading: heading,
+                    source: "browser-gps"
+                });
+            }
+
+            closeMapMessage();
+
+            console.log("GPS Updated:", latitude, longitude);
+        },
+
+        function(error) {
+            let message = "GPS ERROR";
+
+            switch (error.code) {
+                case error.PERMISSION_DENIED:
+                    message = "LOCATION PERMISSION DENIED - ALLOW LOCATION IN CHROME";
+                    break;
+                case error.POSITION_UNAVAILABLE:
+                    message = "GPS POSITION UNAVAILABLE";
+                    break;
+                case error.TIMEOUT:
+                    message = "GPS REQUEST TIMED OUT";
+                    break;
+            }
+
+            showMapMessage(message);
+            console.error(message, error);
+        },
+
+        {
+            enableHighAccuracy: true,
+            maximumAge: 1000,
+            timeout: 20000
+        }
+    );
+}
+
+// Start GPS when the page loads
+window.addEventListener("load", function() {
+    startBrowserGPS();
+});
+
 </script>
 </body>
 </html>
