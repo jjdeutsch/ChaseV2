@@ -137,7 +137,8 @@ app.get("/admin", (req, res) => {
 
   res.set("Cache-Control", "no-store");
 
-  res.type("html").send(
+ res.type("html").send(`
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -253,7 +254,8 @@ app.post("/api/admin/login", (req, res) => {
 app.get("/admin/overlay", requireAdmin, (req, res) => {
   res.set("Cache-Control", "no-store");
 
-  res.type("html").send(
+  res.type("html").send(`
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
